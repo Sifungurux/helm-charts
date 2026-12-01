@@ -57,7 +57,11 @@ whenever its config or script changes (the Job name is a hash of both). It:
   `configure.discord.webhookKey`, sets `{$ZABBIX.URL}` to
   `configure.discord.zabbixUrl` and creates the action `zabbix-stack: Discord`
   for problems at or above `configure.discord.minSeverity` (High). Recoveries
-  are sent too; triage messages and maintenance-suppressed problems are not.
+  are sent too; triage messages and maintenance-suppressed problems are not;
+- with `configure.housekeeping.history` (default `14d`), overrides every item's
+  history period. Trends are left alone;
+- by default sets `{$KUBE.POD.FILTER.LABELS}` (in `configure.kubernetes.extraMacros`)
+  so `k8s-nodes` doesn't discover Job pods, which come and go every CronJob run.
 
 The Job's ConfigMap holds the desired state (addresses, URLs) but never
 secrets: those are read from the mounted `existingSecret` at run time.

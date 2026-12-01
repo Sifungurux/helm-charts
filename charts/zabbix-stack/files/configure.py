@@ -725,6 +725,12 @@ def configure_discord(zbx, cfg):
         log(f"created action {DISCORD_ACTION}")
 
 
+def configure_housekeeping(api, cfg):
+    """Global history period, overriding every item's own. Empty leaves Zabbix's setting alone."""
+    if cfg.get("history"):
+        api.call("housekeeping.update", {"hk_history_global": 1, "hk_history": cfg["history"]})
+
+
 # --------------------------------------------------------------------------- #
 def main(path):
     with open(path, encoding="utf-8") as f:
@@ -754,6 +760,7 @@ def main(path):
     configure_databases(zbx, state["databases"], wanted)
     configure_services(zbx, state["services"], wanted)
     configure_discord(zbx, state["discord"])
+    configure_housekeeping(api, state["housekeeping"])
 
     zbx.disable_stale(wanted)
     log(f"done: {len(wanted)} managed hosts")
