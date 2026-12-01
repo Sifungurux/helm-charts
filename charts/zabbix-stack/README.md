@@ -49,6 +49,10 @@ whenever its config or script changes (the Job name is a hash of both). It:
   ready-condition metric, and each Longhorn manager reports only its own
   volumes. Flux needs >= 2.6 (v1 source APIs). Problem names list the objects, e.g.
   `Longhorn volumes degraded: netbird/netbird-data`;
+- with `configure.kubernetes.pvcUsage`, creates `PVC usage by Kubernetes API` on
+  `k8s-cluster-state`: a High problem when any mounted PVC is over 85% full for
+  10 minutes, e.g. `PVCs over 85% full: monitoring/postgresql-data-zabbix-postgresql-0 88%`.
+  It reads each kubelet's `stats/summary` through the API server;
 - unlinks the Linux agent template from the built-in "Zabbix server" host;
 - creates or updates the hosts in `configure.*`, tagged `managed-by=zabbix-stack`.
   Hosts removed from values are disabled, not deleted;

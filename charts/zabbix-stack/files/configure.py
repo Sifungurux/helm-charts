@@ -455,6 +455,38 @@ return JSON.stringify(out);
             ("nodes_not_ready", "Longhorn nodes not ready", 10, AVERAGE),
         ],
     },
+    # Filesystem usage of every mounted PVC, from each kubelet's stats/summary
+    # (nodes/proxy, which the zabbix-community ClusterRole already grants).
+    # Longhorn's actualSize can't stand in: it counts blocks ever written.
+    # A Zabbix whose own database disk fills goes down with it, so this has to
+    # fire well before 100%: at 85% a 40Gi volume still has days left.
+    "pvcUsage": {
+        "name": "PVC usage by Kubernetes API",
+        "script": r"""
+var p = JSON.parse(value), api = p.api_url.replace(/\/$/, '') + '/api/v1/', full = {};
+function get(path) {
+    var req = new HttpRequest();
+    req.addHeader('Authorization: Bearer ' + p.api_token);
+    var body = req.get(api + path);
+    if (req.getStatus() !== 200) throw 'GET ' + path + ': ' + req.getStatus() + ' ' + body;
+    return JSON.parse(body);
+}
+get('nodes').items.forEach(function (n) {
+    var s;
+    // A node that is down has no mounted volumes to report; node alerts cover it.
+    try { s = get('nodes/' + n.metadata.name + '/proxy/stats/summary'); } catch (e) { return; }
+    (s.pods || []).forEach(function (pod) {
+        (pod.volume || []).forEach(function (v) {
+            if (!v.pvcRef || !v.capacityBytes) return;
+            var pct = Math.round(100 * v.usedBytes / v.capacityBytes);
+            if (pct >= 85) full[v.pvcRef.namespace + '/' + v.pvcRef.name] = pct;
+        });
+    });
+});
+return JSON.stringify({full: Object.keys(full).map(function (k) { return k + ' ' + full[k] + '%'; })});
+""",
+        "checks": [("full", "PVCs over 85% full", 10, HIGH)],
+    },
 }
 
 
@@ -472,7 +504,7 @@ def ensure_crd_template(zbx, key, group):
     params = {
         "host": name,
         "name": name,
-        "description": "Managed by zabbix-stack. Reads custom resources through {$KUBE.API.URL}.",
+        "description": "Managed by zabbix-stack. Reads the Kubernetes API through {$KUBE.API.URL}.",
         "groups": [{"groupid": zbx.templategroup(group)}],
     }
     found = api.call("template.get", {"filter": {"host": [name]}, "output": ["templateid"]})
