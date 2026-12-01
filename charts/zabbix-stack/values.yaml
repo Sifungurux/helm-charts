@@ -238,6 +238,10 @@ configure:
     # its "no data" trigger fires.
     flux: false
     longhorn: false
+    # pvcUsage: a High problem (so it reaches Discord) when any mounted PVC is
+    # over 85% full for 10m, read from each kubelet's stats/summary. Needs no
+    # extra RBAC. Covers Zabbix's own database, which otherwise fails silently.
+    pvcUsage: false
 
   # Everything below is site-specific and empty by default. Set it in your
   # release values; keep addresses/URLs you don't want public in an encrypted
