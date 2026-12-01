@@ -222,7 +222,12 @@ configure:
     apiUrl: https://kubernetes.default.svc.cluster.local:443
     # Creates hosts "k8s-cluster-state" (which discovers API server,
     # controller manager, scheduler and kubelet hosts) and "k8s-nodes".
-    extraMacros: {}
+    # Macros on both hosts. The default keeps Job pods (CronJobs such as
+    # triage) out of k8s-nodes' pod discovery: each run's pod would otherwise
+    # create items and delete them again, filling history and the audit log.
+    # Pods without the label are kept.
+    extraMacros:
+      "{$KUBE.POD.FILTER.LABELS}": "!batch.kubernetes.io/job-name: .*"
     # Extra templates on k8s-cluster-state that read custom resources through
     # the API; each adds a ClusterRole to list them. flux: Kustomizations,
     # HelmReleases, OCI/Git/Helm repositories not Ready for 15m (suspended ones
@@ -302,6 +307,13 @@ configure:
     # Frontend URL for the links in each message (global macro {$ZABBIX.URL}),
     # e.g. https://zabbix.example.com. Required when enabled.
     zabbixUrl: ""
+
+  # Administration > Housekeeping. history overrides every item's own history
+  # period (trends are kept as Zabbix has them, 365d by default). The default
+  # Kubernetes templates write ~4M values a day; at 31d that outgrew a 20Gi
+  # database. Empty leaves the setting alone.
+  housekeeping:
+    history: 14d
 
 # =============================================================================
 # Triage CronJob: sends open problems (no "[triage]" message yet) to an
