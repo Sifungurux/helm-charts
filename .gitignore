@@ -8,3 +8,7 @@ charts/*/charts/
 
 # Python bytecode
 __pycache__/
+
+# llm-bench: local target config (copy of targets.example.json) and run output
+tools/llm-bench/targets.json
+tools/llm-bench/results-*/
