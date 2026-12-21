@@ -242,6 +242,10 @@ configure:
     # over 85% full for 10m, read from each kubelet's stats/summary. Needs no
     # extra RBAC. Covers Zabbix's own database, which otherwise fails silently.
     pvcUsage: false
+    # oomKills: a High problem (Discord) when any container was OOM-killed in
+    # the last hour, including one that restarted straight away. Clears an
+    # hour after the last kill. Needs no extra RBAC (pods list is granted).
+    oomKills: false
 
   # Everything below is site-specific and empty by default. Set it in your
   # release values; keep addresses/URLs you don't want public in an encrypted

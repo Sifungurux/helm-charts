@@ -53,6 +53,10 @@ whenever its config or script changes (the Job name is a hash of both). It:
   `k8s-cluster-state`: a High problem when any mounted PVC is over 85% full for
   10 minutes, e.g. `PVCs over 85% full: monitoring/postgresql-data-zabbix-postgresql-0 88%`.
   It reads each kubelet's `stats/summary` through the API server;
+- with `configure.kubernetes.oomKills`, creates `OOM kills by Kubernetes API` on
+  `k8s-cluster-state`: a High problem when any container was OOM-killed in the
+  last hour, e.g. `Containers OOM-killed in the last hour: db/postgres-5bc7/postgres at 2026-12-11T21:31:45Z`.
+  It catches a single kill that restarts in seconds, which restart-count triggers miss;
 - unlinks the Linux agent template from the built-in "Zabbix server" host;
 - creates or updates the hosts in `configure.*`, tagged `managed-by=zabbix-stack`.
   Hosts removed from values are disabled, not deleted;
