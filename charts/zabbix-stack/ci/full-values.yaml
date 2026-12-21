@@ -7,6 +7,8 @@ configure:
   kubernetes:
     flux: true
     longhorn: true
+    pvcUsage: true
+    oomKills: true
   network:
     devices:
       - name: gateway

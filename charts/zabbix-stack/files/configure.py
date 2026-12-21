@@ -487,6 +487,32 @@ return JSON.stringify({full: Object.keys(full).map(function (k) { return k + ' '
 """,
         "checks": [("full", "PVCs over 85% full", 10, HIGH)],
     },
+    # Containers the kernel OOM-killed in the last hour, from each pod's
+    # container statuses: lastState for a container that was restarted, state
+    # for one that stayed dead (a Job pod with restartPolicy Never). A single
+    # kill restarts the container in seconds, so restart-count triggers that
+    # wait for a crash loop never see it. The problem clears an hour after
+    # the last kill.
+    "oomKills": {
+        "name": "OOM kills by Kubernetes API",
+        "script": r"""
+var p = JSON.parse(value), req = new HttpRequest(), since = Date.now() - 3600 * 1000, out = [];
+req.addHeader('Authorization: Bearer ' + p.api_token);
+var body = req.get(p.api_url.replace(/\/$/, '') + '/api/v1/pods');
+if (req.getStatus() !== 200) throw 'GET pods: ' + req.getStatus() + ' ' + body;
+JSON.parse(body).items.forEach(function (pod) {
+    var st = pod.status || {};
+    (st.containerStatuses || []).concat(st.initContainerStatuses || []).forEach(function (c) {
+        [(c.lastState || {}).terminated, (c.state || {}).terminated].forEach(function (t) {
+            if (t && t.reason === 'OOMKilled' && Date.parse(t.finishedAt) >= since)
+                out.push(pod.metadata.namespace + '/' + pod.metadata.name + '/' + c.name + ' at ' + t.finishedAt);
+        });
+    });
+});
+return JSON.stringify({oom_killed: out});
+""",
+        "checks": [("oom_killed", "Containers OOM-killed in the last hour", 0, HIGH)],
+    },
 }
 
 
