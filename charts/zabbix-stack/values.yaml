@@ -246,6 +246,10 @@ configure:
     # the last hour, including one that restarted straight away. Clears an
     # hour after the last kill. Needs no extra RBAC (pods list is granted).
     oomKills: false
+    # cronJobs: a High problem (Discord) when a CronJob's most recent run
+    # failed and has stayed failed for 30m, and an Average one when a
+    # CronJob has been suspended for a day. Needs no extra RBAC.
+    cronJobs: false
 
   # Everything below is site-specific and empty by default. Set it in your
   # release values; keep addresses/URLs you don't want public in an encrypted
