@@ -523,15 +523,30 @@ return JSON.stringify({oom_killed: out});
     "cronJobs": {
         "name": "CronJobs by Kubernetes API",
         "script": r"""
-var p = JSON.parse(value), req = new HttpRequest(), out = {failing: [], suspended: []};
+var p = JSON.parse(value), req = new HttpRequest(), out = {failing: [], suspended: []}, failed = {};
+var base = p.api_url.replace(/\/$/, '');
 req.addHeader('Authorization: Bearer ' + p.api_token);
-var body = req.get(p.api_url.replace(/\/$/, '') + '/apis/batch/v1/cronjobs');
-if (req.getStatus() !== 200) throw 'GET cronjobs: ' + req.getStatus() + ' ' + body;
-JSON.parse(body).items.forEach(function (cj) {
+function list(path) {
+    var body = req.get(base + path);
+    if (req.getStatus() !== 200) throw 'GET ' + path + ': ' + req.getStatus() + ' ' + body;
+    return JSON.parse(body).items;
+}
+// Decide from the Jobs, not from status.active: a new run must not hide the failure of the
+// previous one, or a CronJob scheduled more often than the trigger's hold can never alert.
+// ponytail: needs failedJobsHistoryLimit >= 1 and no short Job TTL, or the failed Job is gone before we see it.
+list('/apis/batch/v1/jobs').forEach(function (j) {
+    var o = (j.metadata.ownerReferences || []).filter(function (r) { return r.kind === 'CronJob'; })[0];
+    if (!o) return;
+    ((j.status || {}).conditions || []).forEach(function (c) {
+        if (c.type !== 'Failed' || c.status !== 'True') return;
+        var k = j.metadata.namespace + '/' + o.name, t = Date.parse(c.lastTransitionTime);
+        if (!(failed[k] >= t)) failed[k] = t;
+    });
+});
+list('/apis/batch/v1/cronjobs').forEach(function (cj) {
     var s = cj.status || {}, name = cj.metadata.namespace + '/' + cj.metadata.name;
     if ((cj.spec || {}).suspend) { out.suspended.push(name); return; }
-    if ((s.active || []).length || !s.lastScheduleTime) return;
-    if (!s.lastSuccessfulTime || Date.parse(s.lastSuccessfulTime) < Date.parse(s.lastScheduleTime))
+    if (failed[name] && !(Date.parse(s.lastSuccessfulTime) > failed[name]))
         out.failing.push(name + ' (last success ' + (s.lastSuccessfulTime || 'never') + ')');
 });
 return JSON.stringify(out);
