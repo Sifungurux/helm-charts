@@ -61,7 +61,11 @@ whenever its config or script changes (the Job name is a hash of both). It:
   `k8s-cluster-state`: a High problem when a CronJob's most recent run failed
   and stayed failed for 30 minutes, e.g. `CronJobs whose last run failed: backup/db-dump (last success 2026-12-18T02:03:14Z)`,
   and an Average one when a CronJob has been suspended for a day. Job pods
-  are out of pod discovery, so this is what notices a failing nightly job;
+  are out of pod discovery, so this is what notices a failing nightly job.
+  Failure is read from the CronJob's Jobs, so a `*/5` job that keeps failing
+  alerts even though a new run is usually active. It needs
+  `failedJobsHistoryLimit` >= 1 (the default) and no Job TTL shorter than the
+  30m hold;
 - unlinks the Linux agent template from the built-in "Zabbix server" host;
 - creates or updates the hosts in `configure.*`, tagged `managed-by=zabbix-stack`.
   Hosts removed from values are disabled, not deleted;
