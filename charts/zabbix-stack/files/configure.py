@@ -513,6 +513,34 @@ return JSON.stringify({oom_killed: out});
 """,
         "checks": [("oom_killed", "Containers OOM-killed in the last hour", 0, HIGH)],
     },
+    # CronJobs whose most recent scheduled run did not succeed, from the
+    # CronJob status itself: lastSuccessfulTime older than lastScheduleTime
+    # (or absent) with no run in progress. Job pods are kept out of pod
+    # discovery on purpose (they made noise), so without this a nightly
+    # backup can fail for weeks unseen. Held 30m so a */5 job that fails
+    # once and recovers on its next run stays quiet. Suspended CronJobs are
+    # reported separately: a suspend left on stops a backup just as surely.
+    "cronJobs": {
+        "name": "CronJobs by Kubernetes API",
+        "script": r"""
+var p = JSON.parse(value), req = new HttpRequest(), out = {failing: [], suspended: []};
+req.addHeader('Authorization: Bearer ' + p.api_token);
+var body = req.get(p.api_url.replace(/\/$/, '') + '/apis/batch/v1/cronjobs');
+if (req.getStatus() !== 200) throw 'GET cronjobs: ' + req.getStatus() + ' ' + body;
+JSON.parse(body).items.forEach(function (cj) {
+    var s = cj.status || {}, name = cj.metadata.namespace + '/' + cj.metadata.name;
+    if ((cj.spec || {}).suspend) { out.suspended.push(name); return; }
+    if ((s.active || []).length || !s.lastScheduleTime) return;
+    if (!s.lastSuccessfulTime || Date.parse(s.lastSuccessfulTime) < Date.parse(s.lastScheduleTime))
+        out.failing.push(name + ' (last success ' + (s.lastSuccessfulTime || 'never') + ')');
+});
+return JSON.stringify(out);
+""",
+        "checks": [
+            ("failing", "CronJobs whose last run failed", 30, HIGH),
+            ("suspended", "CronJobs suspended for a day", 1440, AVERAGE),
+        ],
+    },
 }
 
 

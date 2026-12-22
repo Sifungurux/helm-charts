@@ -57,6 +57,11 @@ whenever its config or script changes (the Job name is a hash of both). It:
   `k8s-cluster-state`: a High problem when any container was OOM-killed in the
   last hour, e.g. `Containers OOM-killed in the last hour: db/postgres-5bc7/postgres at 2026-12-11T21:31:45Z`.
   It catches a single kill that restarts in seconds, which restart-count triggers miss;
+- with `configure.kubernetes.cronJobs`, creates `CronJobs by Kubernetes API` on
+  `k8s-cluster-state`: a High problem when a CronJob's most recent run failed
+  and stayed failed for 30 minutes, e.g. `CronJobs whose last run failed: backup/db-dump (last success 2026-12-18T02:03:14Z)`,
+  and an Average one when a CronJob has been suspended for a day. Job pods
+  are out of pod discovery, so this is what notices a failing nightly job;
 - unlinks the Linux agent template from the built-in "Zabbix server" host;
 - creates or updates the hosts in `configure.*`, tagged `managed-by=zabbix-stack`.
   Hosts removed from values are disabled, not deleted;

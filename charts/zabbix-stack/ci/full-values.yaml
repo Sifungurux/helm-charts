@@ -9,6 +9,7 @@ configure:
     longhorn: true
     pvcUsage: true
     oomKills: true
+    cronJobs: true
   network:
     devices:
       - name: gateway
