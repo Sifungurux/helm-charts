@@ -1,0 +1,177 @@
+# Site-specific values (hostname, gateway, proxy CIDR, storage) belong in the
+# deploying repo. The names here assume one release per namespace.
+#
+# Needs two things to exist first:
+#   - Secret nextcloud-secrets: admin-username, admin-password, db-username,
+#     db-password, redis-password. Passwords must be URL-safe (the official
+#     chart puts them in connection URLs), e.g. `openssl rand -hex 24`.
+#     db-username must not be "postgres", the superuser.
+#   - PersistentVolumeClaim nextcloud-files, for the users' files.
+
+database:
+  # A new major version cannot read the old one's data: dump, then restore.
+  image: &postgresImage docker.io/library/postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+  # Block storage only, never NFS. Not backed up itself; the dump below is.
+  persistence:
+    size: 10Gi
+    storageClass: ""
+  resources:
+    requests:
+      cpu: 50m
+      memory: 256Mi
+    limits:
+      memory: 1Gi
+
+# Cache, sessions and file locks. Nothing here needs to survive a restart.
+cache:
+  image: docker.io/library/redis:8.12.2-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
+  maxmemory: 192mb
+  resources:
+    requests:
+      cpu: 20m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+
+# Nightly pg_dump to its own volume. Schedule it before the volume's backup.
+databaseDump:
+  schedule: "30 0 * * *"
+  timeZone: Etc/UTC
+  keep: 7
+  persistence:
+    # Must hold keep + 1 dumps: when it is full, new dumps fail until it is grown.
+    size: 5Gi
+    storageClass: ""
+    # e.g. Longhorn recurring-job labels
+    labels: {}
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
+
+networkPolicy:
+  enabled: true
+
+# The official chart (https://github.com/nextcloud/helm). Our templates read
+# the database and Redis host, Secret names and keys from here.
+nextcloud:
+  image:
+    tag: 35.0.4-apache@sha256:8c1f902eaa3790823facb734357a6697d606ef483a19a9db2b4999635085cfe1
+
+  # TLS ends at the gateway; make Nextcloud write https:// links.
+  phpClientHttpsFix:
+    enabled: true
+
+  nextcloud:
+    host: cloud.example.com
+    existingSecret:
+      enabled: true
+      secretName: nextcloud-secrets
+      usernameKey: admin-username
+      passwordKey: admin-password
+    # Replaces the upstream default. OnRootMismatch: do not re-chown every file
+    # on each start.
+    podSecurityContext:
+      fsGroup: 33
+      fsGroupChangePolicy: OnRootMismatch
+    openmetrics:
+      allowedClients: ["127.0.0.1"]
+    # The deploying repo replaces this whole list. Keep the first entry, and add:
+    #   - {name: TRUSTED_PROXIES, value: <CIDR the gateway's pods connect from>}
+    #   - {name: OVERWRITECLIURL, value: https://<host>}
+    extraEnv:
+      # The image's Apache believes X-Real-IP from any private address, and the
+      # gateway passes a client's own header on, so anyone could pick their
+      # address. Off: Nextcloud uses X-Forwarded-For from TRUSTED_PROXIES.
+      - name: APACHE_DISABLE_REWRITE_IP
+        value: "1"
+    # The volumes outlive the release, so a first install that fails halfway
+    # because the database is not up yet would stay broken.
+    extraInitContainers:
+      - name: wait-for-postgresql
+        image: *postgresImage
+        command: ["sh", "-c", "until pg_isready -h nextcloud-postgresql; do sleep 2; done"]
+        securityContext:
+          runAsUser: 70
+          runAsNonRoot: true
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: ["ALL"]
+        resources:
+          requests:
+            cpu: 10m
+            memory: 16Mi
+          limits:
+            memory: 64Mi
+
+  internalDatabase:
+    enabled: false
+  externalDatabase:
+    enabled: true
+    type: postgresql
+    host: nextcloud-postgresql
+    database: nextcloud
+    existingSecret:
+      enabled: true
+      secretName: nextcloud-secrets
+      usernameKey: db-username
+      passwordKey: db-password
+  externalRedis:
+    enabled: true
+    host: nextcloud-redis
+    existingSecret:
+      enabled: true
+      secretName: nextcloud-secrets
+      passwordKey: redis-password
+
+  persistence:
+    # App, config.php and installed apps. Back this up: config.php holds the
+    # instance secret.
+    enabled: true
+    size: 8Gi
+    nextcloudData:
+      enabled: true
+      existingClaim: nextcloud-files
+
+  cronjob:
+    enabled: true
+    type: sidecar
+    sidecar:
+      resources:
+        requests:
+          cpu: 20m
+          memory: 64Mi
+        limits:
+          memory: 1Gi
+
+  # The first start copies the app and installs it; an upgrade migrates the
+  # database. Neither may be killed halfway.
+  startupProbe:
+    enabled: true
+    failureThreshold: 120
+
+  resources:
+    requests:
+      cpu: 100m
+      memory: 512Mi
+    limits:
+      memory: 2Gi
+
+  # Set hostnames and parentRefs, then enable.
+  httpRoute:
+    enabled: false
+    rules:
+      - matches:
+          - path:
+              type: PathPrefix
+              value: /
+        # Second lock on the same door, see APACHE_DISABLE_REWRITE_IP.
+        filters:
+          - type: RequestHeaderModifier
+            requestHeaderModifier:
+              remove: [X-Real-IP]
+        # Joining a large chunked upload can take minutes without a response.
+        timeouts:
+          request: 3600s
