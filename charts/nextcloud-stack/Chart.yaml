@@ -1,0 +1,26 @@
+apiVersion: v2
+name: nextcloud-stack
+description: >-
+  Umbrella chart for a small private cloud: Nextcloud from the official chart,
+  with its own PostgreSQL and Redis, a nightly database dump, and user files on
+  a volume the chart does not own (e.g. NFS).
+type: application
+version: 0.1.0
+# Nextcloud version deployed by default (nextcloud.image.tag).
+appVersion: "35.0.4"
+kubeVersion: ">=1.29.0-0"
+home: https://github.com/Sifungurux/helm-charts
+sources:
+  - https://github.com/Sifungurux/helm-charts/tree/main/charts/nextcloud-stack
+  - https://github.com/nextcloud/helm
+maintainers:
+  - name: Jonas Kirk Pedersen
+    email: jkp@nordkeel.dk
+keywords:
+  - nextcloud
+  - files
+  - backup
+dependencies:
+  - name: nextcloud
+    version: 9.4.7
+    repository: https://nextcloud.github.io/helm

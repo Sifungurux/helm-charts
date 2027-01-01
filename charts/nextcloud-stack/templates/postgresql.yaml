@@ -1,0 +1,118 @@
+{{- $db := .Values.nextcloud.externalDatabase }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $db.host }}
+  labels:
+    {{- include "ns.labels" . | nindent 4 }}
+    app.kubernetes.io/component: postgresql
+spec:
+  selector:
+    {{- include "ns.selector" (list . "postgresql") | nindent 4 }}
+  ports:
+    - name: postgresql
+      port: 5432
+      targetPort: postgresql
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $db.host }}-init
+  labels:
+    {{- include "ns.labels" . | nindent 4 }}
+    app.kubernetes.io/component: postgresql
+data:
+  init.sql: |
+    {{- .Files.Get "files/init.sql" | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $db.host }}
+  labels:
+    {{- include "ns.labels" . | nindent 4 }}
+    app.kubernetes.io/component: postgresql
+spec:
+  serviceName: {{ $db.host }}
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "ns.selector" (list . "postgresql") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ns.selector" (list . "postgresql") | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      # Time for a clean shutdown; a killed server has to replay its log.
+      terminationGracePeriodSeconds: 120
+      securityContext:
+        runAsUser: 70
+        runAsGroup: 70
+        runAsNonRoot: true
+        fsGroup: 70
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: postgresql
+          image: {{ .Values.database.image }}
+          env:
+            - name: APP_DB
+              value: {{ $db.database | quote }}
+            {{- include "ns.secretEnv" (list "APP_USER" $db.existingSecret "usernameKey") | nindent 12 }}
+            {{- include "ns.secretEnv" (list "APP_PASSWORD" $db.existingSecret "passwordKey") | nindent 12 }}
+            # The image insists on a superuser password; init.sql removes it.
+            {{- include "ns.secretEnv" (list "POSTGRES_PASSWORD" $db.existingSecret "passwordKey") | nindent 12 }}
+          ports:
+            - name: postgresql
+              containerPort: 5432
+          # Over TCP: during initialisation the server only listens on its socket.
+          startupProbe:
+            exec:
+              command: ["pg_isready", "-h", "127.0.0.1"]
+            periodSeconds: 5
+            failureThreshold: 120
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-h", "127.0.0.1"]
+            timeoutSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["pg_isready", "-h", "127.0.0.1"]
+            timeoutSeconds: 5
+            failureThreshold: 6
+          securityContext:
+            {{- include "ns.containerSecurityContext" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.database.resources | nindent 12 }}
+          volumeMounts:
+            # 18 and later keep the data in <major>/docker below this path.
+            - name: data
+              mountPath: /var/lib/postgresql
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d
+              readOnly: true
+            - name: run
+              mountPath: /var/run/postgresql
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: init
+          configMap:
+            name: {{ $db.host }}-init
+        - name: run
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- with .Values.database.persistence.storageClass }}
+        storageClassName: {{ . }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.database.persistence.size }}

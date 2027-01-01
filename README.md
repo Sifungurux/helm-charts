@@ -8,6 +8,7 @@ Helm charts for the homelab rack, published as signed OCI artifacts to
 | [`colibri`](charts/colibri) | [colibri](https://github.com/JustVugg/colibri) LLM inference server (Qwen3-Coder-30B by default), OpenAI- and Anthropic-compatible API |
 | [`llama-server`](charts/llama-server) | llama-server from [llama.cpp](https://github.com/ggml-org/llama.cpp) or [ik_llama.cpp](https://github.com/ikawrakow/ik_llama.cpp) (`engine:`) for one GGUF model, OpenAI-compatible API |
 | [`zabbix-stack`](charts/zabbix-stack) | Zabbix 7.0 LTS umbrella chart: server, frontend and PostgreSQL (zabbix-community), node agents, kube-state-metrics, a probe agent and a configure Job that sets up hosts and templates through the API |
+| [`nextcloud-stack`](charts/nextcloud-stack) | Nextcloud umbrella chart: the official chart with its own PostgreSQL and Redis, a nightly database dump, and user files on a volume you provide (e.g. NFS) |
 
 ## How it flows
 
@@ -42,7 +43,7 @@ depends on. Nothing in it is copied by hand:
 Rebuild by hand from Actions → image → Run workflow (`all`, or image names).
 The pin job's commit is made with `GITHUB_TOKEN`, so it triggers nothing
 further; it runs `helm lint` itself before pushing. Charts with dependencies
-(`zabbix-stack`) get `helm dependency update` in CI; run it locally before
+(`zabbix-stack`, `nextcloud-stack`) get `helm dependency update` in CI; run it locally before
 `helm lint`, and commit the resulting `Chart.lock`.
 
 ## Deploying

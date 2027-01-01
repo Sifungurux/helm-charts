@@ -1,0 +1,46 @@
+{{- if .Values.networkPolicy.enabled }}
+# PostgreSQL: only Nextcloud and the dump job connect.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Values.nextcloud.externalDatabase.host }}
+  labels:
+    {{- include "ns.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "ns.selector" (list . "postgresql") | nindent 6 }}
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "ns.nextcloudSelector" . | nindent 14 }}
+        - podSelector:
+            matchLabels:
+              {{- include "ns.selector" (list . "database-dump") | nindent 14 }}
+      ports:
+        - port: 5432
+          protocol: TCP
+---
+# Redis: only Nextcloud connects.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Values.nextcloud.externalRedis.host }}
+  labels:
+    {{- include "ns.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "ns.selector" (list . "redis") | nindent 6 }}
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "ns.nextcloudSelector" . | nindent 14 }}
+      ports:
+        - port: 6379
+          protocol: TCP
+{{- end }}

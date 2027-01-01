@@ -1,0 +1,74 @@
+{{- $redis := .Values.nextcloud.externalRedis }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $redis.host }}
+  labels:
+    {{- include "ns.labels" . | nindent 4 }}
+    app.kubernetes.io/component: redis
+spec:
+  selector:
+    {{- include "ns.selector" (list . "redis") | nindent 4 }}
+  ports:
+    - name: redis
+      port: 6379
+      targetPort: redis
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $redis.host }}
+  labels:
+    {{- include "ns.labels" . | nindent 4 }}
+    app.kubernetes.io/component: redis
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "ns.selector" (list . "redis") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ns.selector" (list . "redis") | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsUser: 999
+        runAsGroup: 1000
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: redis
+          image: {{ .Values.cache.image }}
+          command: ["sh", "-c"]
+          args:
+            - >-
+              exec redis-server --requirepass "$REDISCLI_AUTH"
+              --save "" --appendonly no
+              --maxmemory {{ .Values.cache.maxmemory }} --maxmemory-policy allkeys-lru
+          env:
+            # redis-cli reads this one too, for the probe.
+            {{- include "ns.secretEnv" (list "REDISCLI_AUTH" $redis.existingSecret "passwordKey") | nindent 12 }}
+          ports:
+            - name: redis
+              containerPort: 6379
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "redis-cli ping | grep -q PONG"]
+            timeoutSeconds: 5
+          livenessProbe:
+            tcpSocket:
+              port: redis
+          securityContext:
+            {{- include "ns.containerSecurityContext" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.cache.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: data
+          emptyDir: {}

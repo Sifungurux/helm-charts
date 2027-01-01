@@ -1,0 +1,29 @@
+# Rendered in CI: everything a real deployment sets. Example data only
+# (RFC 5737 addresses, example.com).
+database:
+  persistence:
+    storageClass: longhorn
+databaseDump:
+  persistence:
+    storageClass: longhorn
+    labels:
+      recurring-job.longhorn.io/source: enabled
+nextcloud:
+  nextcloud:
+    host: cloud.example.com
+    extraEnv:
+      - name: APACHE_DISABLE_REWRITE_IP
+        value: "1"
+      - name: TRUSTED_PROXIES
+        value: 192.0.2.0/24
+      - name: OVERWRITECLIURL
+        value: https://cloud.example.com
+  persistence:
+    storageClass: longhorn
+    labels:
+      recurring-job.longhorn.io/source: enabled
+  httpRoute:
+    enabled: true
+    hostnames: [cloud.example.com]
+    parentRefs:
+      - name: nextcloud
